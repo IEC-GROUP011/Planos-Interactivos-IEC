@@ -27,6 +27,13 @@ def main(carpeta: str) -> None:
         cfg["checklist"] = [{"id": c["id"], "label": c["label"], **({"porPanel": True} if c.get("porPanel") else {})}
                             for c in cfg["capas"] if c.get("nivel") not in ("string", "edificio", "obra")]
         cfg["checklistProvisional"] = False
+    elif cfg.get("inst"):
+        # varias instalaciones (p. ej. Electricidad / Telecomunicaciones) con selector: cada una con su checklist
+        ids = [k["id"] for i in cfg["inst"] for k in i.get("checks", [])]
+        if len(ids) != len(set(ids)):
+            sys.exit("data.json: los ids de check de cfg.inst deben ser distintos entre instalaciones")
+        cfg["checklist"] = [k for i in cfg["inst"] for k in i.get("checks", [])]
+        cfg["checklistProvisional"] = False
     elif "checklist" not in cfg and cfg.get("checklist") is not False:
         cl = json.loads((AQUI / "checklists.json").read_text(encoding="utf-8"))[kind]
         cfg["checklist"] = [{"id": c["id"], "label": c["label"]} for c in cl["checks"]]

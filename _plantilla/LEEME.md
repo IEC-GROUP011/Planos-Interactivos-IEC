@@ -56,5 +56,21 @@ Cuando el PDF trae varios juegos de planos del mismo bloque, `cfg.capas` añade 
 - `marcos0`: dibuja el contorno de cada bloque en la implantación (cuando se han quitado los contornos de color del PDF).
 - Enlaces profundos con capa: `#eE1-1_c3~paneles`.
 
+## Varias instalaciones con selector (`cfg.inst`, sin capas)
+Para una obra eléctrica con varias instalaciones (p. ej. Electricidad + FV y Telecomunicaciones), cada una con sus planos y su checklist:
+```json
+"cfg": {"kind": "electrica", "inst": [
+  {"id": "elec", "label": "Electricidad", "checks": [{"id": "tubo", "label": "Tubo", "grupo": "Electricidad", "soloEn": ["V01/P0"]}]},
+  {"id": "tel", "label": "Telecom", "checks": [{"id": "tel_tomas", "label": "Tomas"}]}]},
+"buildings": [{"id": "V01", "nm": "Vivienda 01", "lbl": "V01", "sub": "Tipología 1", "col": 1, "poly": […], "lab": […],
+  "imgs": {"elec": "img/V01_e.webp", "tel": "img/V01_t.webp"},
+  "cubs": [{"id": "P0", "poly": […], "lab": […], "imgs": {"elec": "img/V01_P0_e.webp", "tel": "img/V01_P0_t.webp"}}]}]
+```
+- El selector (abajo a la izquierda del plano) cambia los planos (`imgs[<inst>]`) y el checklist del panel. El avance agregado se muestra de la instalación elegida.
+- Los `id` de check no pueden repetirse entre instalaciones (se guardan en la misma zona); `build_visor.py` lo comprueba.
+- `grupo` pone un subtítulo en el checklist (p. ej. «Fotovoltaica» dentro de Electricidad). `lbl` es la etiqueta corta sobre el plano; `sub`, el texto bajo el nombre en la lista. Cada edificio puede traer sus propias `cubs` (sin `tipos`).
+- Enlace profundo con instalación: `#eV02_cP0~tel`.
+- Ejemplo: `almunecar-14-viviendas/` (planos sacados de los DXF: arquitectura en gris + instalación en color).
+
 ## Publicación
 Cada proyecto en su carpeta del repositorio + enlace en la portada `index.html`; GitHub Pages lo publica solo. El repositorio es público: el avance que lea el visor también lo es.

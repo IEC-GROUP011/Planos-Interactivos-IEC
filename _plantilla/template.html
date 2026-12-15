@@ -366,7 +366,7 @@ const LB=Object.assign(KIND==='electrica'
 const DT=CFG.dt||(DATA.cfg?{}:{1:2,2:1,3:3,4:4});
 const dt=t=>DT[t]!==undefined?DT[t]:t;
 const IV=CFG.imgV?`?v=${CFG.imgV}`:'';   // versión de las imágenes (evita planos viejos en caché)
-const CL=Array.isArray(CFG.checklist)?CFG.checklist:[];   // checklist del nivel más concreto (ver checklists.json)
+let CL=Array.isArray(CFG.checklist)?CFG.checklist:[];   // checklist del nivel más concreto (ver checklists.json)
 const DEMO=CFG.modo==='demo';                               // demo: se puede marcar y se guarda solo en este navegador
 /* escritura: solo dentro de la App IEC. La App inyecta window.IEC_AUTH={token,iniciales} antes de cargar la página;
    sin token el visor es de solo lectura. El visor nunca lleva claves de Airtable: envía los cambios a cfg.writeUrl con ese token. */
@@ -388,6 +388,15 @@ const STRS=CAPAS?CAPAS.filter(c=>c.nivel==='string'):[];      // checks por stri
 const EDS=CAPAS?CAPAS.filter(c=>c.nivel==='edificio'):[];     // checks por edificio (inversor, cuadros...)
 const OBRA=CAPAS?CAPAS.filter(c=>c.nivel==='obra'):[];        // checks de toda la obra (puesta en marcha)
 let CAPA=CAPAS?CAPAS.find(conPlano).id:null;
+/* cfg.inst (sin capas): varias instalaciones de la misma obra (p. ej. Electricidad / Telecomunicaciones). Cada una trae su
+   checklist (inst[].checks) y sus planos (imgs[<inst>] en cada planta/vivienda y en cada zona). El selector cambia los
+   planos y el checklist; los ids de check deben ser distintos entre instalaciones (se guardan en la misma zona). */
+const INSTS=!CAPAS&&Array.isArray(CFG.inst)&&CFG.inst.length?CFG.inst:null;
+let INST=INSTS?INSTS[0].id:null;
+const instOf=id=>INSTS&&INSTS.find(i=>i.id===id);
+if(INSTS) CL=INSTS[0].checks||[];
+const imgI=o=>(INSTS&&o.imgs&&o.imgs[INST])||o.img;
+const instTxt=()=>INSTS?' · '+instOf(INST).label:'';
 const isStr=()=>!!(STRC&&CAPA===STRC.id);
 const SCHK='string';                                         // id del check de cada string (capa «strings»)
 const chkId=c=>c.check||(c.id==='strings'?SCHK:c.id);         // id con que se guarda el check de una capa por string
@@ -404,7 +413,7 @@ const strInfo=(e,id)=>((DATA.strings||{})[e]||[]).find(s=>s.id===id)||{id};
 const bPanels=b=>{const t=T[B[b].tipo]; if(t&&t.panels!=null) return t.panels; const s=cubsOf(b).reduce((a,c)=>a+(c.n||0),0); return s||null;};
 const cn=c=>(c.n!=null&&LB.unit)?`${c.n} ${LB.unit}`:'';
 const join=(...a)=>a.filter(Boolean).join(' · ');
-const detailUrl=(t,c)=>(c.img||`img/t${dt(t)}_${c.id.split('.')[1]}.webp`)+IV;
+const detailUrl=(t,c)=>(imgI(c)||`img/t${dt(t)}_${c.id.split('.')[1]}.webp`)+IV;
 let vw=0, vh=0, cur=null, busy=false, view=null;
 
 /* ---------- avance de obra (lo escribe la App IEC en Airtable; el visor solo lo lee) ---------- */
@@ -616,12 +625,12 @@ function sheetOf(v){
     if(det) return {url:det+IV,alt:`Plano de detalle de ${cp.label.toLowerCase()}: ${LB.l2.toLowerCase()} ${cubName(v.b,v.c)}`};
     return {url:h.img+IV,alt:`Plano de ${cp.label.toLowerCase()} centrado en la ${LB.l2.toLowerCase()} ${cubName(v.b,v.c)}`,focus:bboxOf(cubPoly(v.b,c)),mark:c};
   }
-  if(v.lvl===0) return {url:'img/general_1.webp'+IV,alt:CFG.alt0||`Plano general con ${DATA.buildings.length} ${LB.l1p.toLowerCase()}`};
+  if(v.lvl===0) return {url:((INSTS&&CFG.img0&&CFG.img0[INST])||'img/general_1.webp')+IV,alt:CFG.alt0||`Plano general con ${DATA.buildings.length} ${LB.l1p.toLowerCase()}`};
   const t=B[v.b].tipo;
-  if(v.lvl===1) return {url:(B[v.b].img||`img/edif_${t}.webp`)+IV,alt:`Plano: ${LB.l1.toLowerCase()} ${v.b}${KIND==='electrica'?'':', tipo '+t}`};
+  if(v.lvl===1) return {url:(imgI(B[v.b])||`img/edif_${t}.webp`)+IV,alt:`Plano: ${LB.l1.toLowerCase()} ${v.b}${KIND==='electrica'?'':', tipo '+t}`};
   const c=cubsOf(v.b).find(c=>c.id===v.c);
   // cfg.detalleZoom: en vez de una imagen de detalle por zona, se amplía la hoja de la planta sobre la zona (que queda marcada)
-  if(CFG.detalleZoom) return {url:(B[v.b].img||`img/edif_${t}.webp`)+IV,alt:`Plano de ${B[v.b].nm||v.b} centrado en ${LB.l2.toLowerCase()} ${v.c}`,focus:bboxOf(c.poly),mark:c};
+  if(CFG.detalleZoom) return {url:(imgI(B[v.b])||`img/edif_${t}.webp`)+IV,alt:`Plano de ${B[v.b].nm||v.b} centrado en ${LB.l2.toLowerCase()} ${v.c}`,focus:bboxOf(c.poly),mark:c};
   return {url:detailUrl(t,c),alt:`Plano de detalle: ${LB.l2.toLowerCase()} ${v.c}`};
 }
 function zonesOf(v){
@@ -637,9 +646,9 @@ function zonesOf(v){
     const s=sheetOf(v); if(!s.mark) return [];
     const c=s.mark; return [{id:'__mark',col:colOf(v.b),poly:cubPoly(v.b,c),lab:cubLab(v.b,c),text:c.id,mark:true,aria:''}];
   }
-  if(v.lvl===0) return DATA.buildings.map(b=>{const tp=T[b.tipo], tt=tipoTxt(b.tipo);
-    const base=(LB.unit&&tp.panels!=null)?`${tp.panels} ${LB.unit}`:nZon(tp.cubs.length);
-    return {id:b.id,col:b.col||b.tipo,poly:b.poly,lab:b.lab,text:b.nm||b.id,
+  if(v.lvl===0) return DATA.buildings.map(b=>{const tp=T[b.tipo]||{cubs:cubsOf(b.id)}, tt=b.sub||tipoTxt(b.tipo);
+    const base=(LB.unit&&tp.panels!=null)?`${tp.panels} ${LB.unit}`:nZon(cubsOf(b.id).length);
+    return {id:b.id,col:b.col||b.tipo,poly:b.poly,lab:b.lab,text:b.lbl||b.nm||b.id,
       title:`${bN(b.id)}`,sub:tt,aria:`${bN(b.id)}, ${join(tt,base)}`.replace(/ · /g,', '),n:base,
       pct:hasP?()=>agg(bZones(b.id)).pct:null,go:{lvl:1,b:b.id}};});
   if(v.lvl===1) return cubsOf(v.b).map(c=>({id:c.id,col:colOf(v.b),poly:c.poly,lab:c.lab,text:c.id,
@@ -936,9 +945,9 @@ function renderChecks(){
     extraRows();
   } else if(v.lvl===2){
     const done=zdone(v.b,v.c); pct=pctZ(v.b,v.c);
-    ey.textContent=CAPAS?'Completado':'Checklist del día'; h.textContent=`${LB.l2} ${cubName(v.b,v.c)}`; cnt.textContent=`${done}/${CLz(v.b,v.c).length}`; p.textContent=`${bN(v.b)}`;
+    ey.textContent=CAPAS?'Completado':'Checklist del día'+instTxt(); h.textContent=`${LB.l2} ${cubName(v.b,v.c)}`; cnt.textContent=`${done}/${CLz(v.b,v.c).length}`; p.textContent=`${bN(v.b)}`;
     const cb=cubsOf(v.b).find(c=>c.id===v.c);
-    for(const k of CLz(v.b,v.c)) chkRow(v.b,v.c,k.id,k.label+uds(k,cb),CAPAS&&k.id===CAPA);
+    let gr=null; for(const k of CLz(v.b,v.c)){ if(k.grupo&&k.grupo!==gr){ subHead(k.grupo); gr=k.grupo; } chkRow(v.b,v.c,k.id,k.label+uds(k,cb),CAPAS&&k.id===CAPA); }
   } else if(CAPAS){
     const blocks=v.lvl===0?DATA.buildings.map(b=>b.id):[v.b], a=capaAgg(CAPA,blocks); pct=a.pct;
     ey.textContent='Avance de obra'; h.textContent=v.lvl===0?'Total de la obra':`${bN(v.b)}`; cnt.textContent=a.pct+'%';
@@ -950,7 +959,7 @@ function renderChecks(){
       const x=capaAgg(c.id,blocks); aggRow(`${c.label} (${x.unit})`,x.d,x.n,c.id===CAPA); }
   } else {
     const list=v.lvl===0?allZones():bZones(v.b), a=agg(list); pct=a.pct;
-    ey.textContent='Avance de obra'; h.textContent=v.lvl===0?'Total de la obra':`${bN(v.b)}`; cnt.textContent=a.pct+'%';
+    ey.textContent='Avance de obra'+instTxt(); h.textContent=v.lvl===0?'Total de la obra':`${bN(v.b)}`; cnt.textContent=a.pct+'%';
     p.textContent=`${a.done} de ${a.max} checks · ${nZon(a.n)}`;
     for(const x of a.per){
       const li=document.createElement('li'); li.className='ag';
@@ -1098,12 +1107,13 @@ function preload(){ const seen=new Set(); const q=[];
   if(window.requestIdleCallback) requestIdleCallback(go_,{timeout:1500}); else setTimeout(go_,400); }
 function fromHash(){ let h=decodeURIComponent(location.hash.slice(1));
   if(CAPAS){ const i=h.indexOf('~'); if(i>=0){ const c=h.slice(i+1); if(conPlano(capaOf(c))) CAPA=c; h=h.slice(0,i); } }
+  if(INSTS){ const i=h.indexOf('~'); if(i>=0){ const c=h.slice(i+1); if(instOf(c)){ INST=c; CL=instOf(c).checks||[]; } h=h.slice(0,i); } }
   const m=h.match(/^e([^_]+)(?:_c(.+))?$/); if(m&&B[m[1]]){
   if(m[2]&&!(CAPAS&&isStr())&&cubsOf(m[1]).some(c=>c.id===m[2])) return {lvl:2,b:m[1],c:m[2]}; return {lvl:1,b:m[1]}; } return {lvl:0}; }
 /* selector de capa */
 const capasEl=document.getElementById('capas');
 ['pointerdown','pointerup','dblclick','wheel','click'].forEach(t=>capasEl.addEventListener(t,e=>e.stopPropagation(),{passive:true}));
-function syncCapas(){ for(const b of capasEl.children) b.setAttribute('aria-checked',b.dataset.id===CAPA); }
+function syncCapas(){ for(const b of capasEl.children) b.setAttribute('aria-checked',b.dataset.id===(INSTS?INST:CAPA)); }
 function setCapa(id){
   if(busy||id===CAPA||!view) return; CAPA=id; syncCapas();
   let v=view; if(isStr()&&v.lvl===2) v={lvl:1,b:v.b};
@@ -1113,13 +1123,22 @@ function setCapa(id){
 if(CAPAS){ capasEl.hidden=false;
   for(const c of CAPAS.filter(conPlano)){ const b=document.createElement('button'); b.type='button'; b.setAttribute('role','radio'); b.dataset.id=c.id; b.textContent=c.label; b.addEventListener('click',()=>setCapa(c.id)); capasEl.appendChild(b); }
   syncCapas(); }
+function setInst(id){
+  if(busy||id===INST||!view||!instOf(id)) return; INST=id; CL=instOf(id).checks||[]; syncCapas();
+  if(typeof SEL!=='undefined'&&SEL.clear) SEL.clear();
+  if(view.lvl===0){ render(); updateBars(); return; }
+  go(view,'swap');
+}
+if(INSTS){ capasEl.hidden=false; capasEl.setAttribute('aria-label','Qué instalación ver');
+  for(const c of INSTS){ const b=document.createElement('button'); b.type='button'; b.setAttribute('role','radio'); b.dataset.id=c.id; b.textContent=c.label; b.addEventListener('click',()=>setInst(c.id)); capasEl.appendChild(b); }
+  syncCapas(); }
 if(CFG.title) document.title=CFG.title;
 if(CFG.site){ const s=document.querySelector('.site'); const b=document.createElement('b'); b.textContent=CFG.site.name||''; s.replaceChildren(b,document.createTextNode(CFG.site.sub||'')); }
 measure();
 (async()=>{
   const p=loadProgress();                       // el avance no debe retrasar el arranque más de 2,5 s
   await Promise.race([p,new Promise(r=>setTimeout(r,2500))]);
-  const v0=fromHash(); if(CAPAS) syncCapas(); await go(v0,'swap');
+  const v0=fromHash(); if(CAPAS||INSTS) syncCapas(); await go(v0,'swap');
   p.then(()=>{ refreshProg(); });
   if(WRITE){ flushQ(); setInterval(flushQ,20000); addEventListener('online',flushQ); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) flushQ(); }); }
   if(WRITE&&APP()){
