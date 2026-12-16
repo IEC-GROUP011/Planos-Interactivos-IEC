@@ -386,6 +386,7 @@ const conPlano=c=>c&&c.plano!==false;                 // capas con plano propio 
 const STRC=CAPAS?(CAPAS.find(c=>c.nivel==='string'&&conPlano(c))||CAPAS.find(c=>c.nivel==='string')):null;   // capa con la hoja de strings
 const STRS=CAPAS?CAPAS.filter(c=>c.nivel==='string'):[];      // checks por string (p. ej. Strings y Cableado CC)
 const EDS=CAPAS?CAPAS.filter(c=>c.nivel==='edificio'):[];     // checks por edificio (inversor, cuadros...)
+const BLQ=CAPAS?CAPAS.filter(c=>c.nivel==='bloque'):[];       // checks por bloque (E1-1, E1-2…: uno distinto en cada bloque)
 const OBRA=CAPAS?CAPAS.filter(c=>c.nivel==='obra'):[];        // checks de toda la obra (puesta en marcha)
 let CAPA=CAPAS?CAPAS.find(conPlano).id:null;
 /* cfg.inst (sin capas): varias instalaciones de la misma obra (p. ej. Electricidad / Telecomunicaciones). Cada una trae su
@@ -400,7 +401,7 @@ const instTxt=()=>INSTS?' · '+instOf(INST).label:'';
 const isStr=()=>!!(STRC&&CAPA===STRC.id);
 const SCHK='string';                                         // id del check de cada string (capa «strings»)
 const chkId=c=>c.check||(c.id==='strings'?SCHK:c.id);         // id con que se guarda el check de una capa por string
-const EZ='edificio', OZ=['obra','general'];                  // zonas: «<edificio>/edificio» y «obra/general»
+const EZ='edificio', BZ='bloque', OZ=['obra','general'];                  // zonas: «<edificio>/edificio» y «obra/general»
 const edOf=b=>B[b].ed||b;
 const bTxt=b=>B[b].ed?`Edificio ${B[b].ed.replace(/^E/,'')}`:tipoTxt(B[b].tipo);
 const hoja=(b,capa)=>B[b].hojas&&B[b].hojas[capa||CAPA];
@@ -450,9 +451,10 @@ function capaAgg(id,blocks){
   if(c.nivel==='string'){ const seen=new Set();
     for(const b of blocks) for(const s of strsOf(b)){ const k=edOf(b)+'/'+s; if(seen.has(k)) continue; seen.add(k); n++; if(isDone(edOf(b),s,chkId(c))) d++; } }
   else if(c.nivel==='edificio'){ for(const e of new Set(blocks.map(edOf))){ n++; if(isDone(e,EZ,id)) d++; } }
+  else if(c.nivel==='bloque'){ for(const b of blocks){ n++; if(isDone(b,BZ,id)) d++; } }
   else if(c.nivel==='obra'){ n=1; if(isDone(OZ[0],OZ[1],id)) d=1; }
   else for(const b of blocks) for(const cb of cubsOf(b)){ n++; if(isDone(b,cb.id,id)) d++; }
-  const unit=c.nivel==='string'?(n===1?'string':'strings'):c.nivel==='edificio'?(n===1?'edificio':'edificios'):c.nivel==='obra'?'obra'
+  const unit=c.nivel==='string'?(n===1?'string':'strings'):c.nivel==='edificio'?(n===1?'edificio':'edificios'):c.nivel==='bloque'?(n===1?'bloque':'bloques'):c.nivel==='obra'?'obra'
     :(n===1?LB.l2.toLowerCase():LB.l2p.toLowerCase());
   return {n,d,pct:n?Math.round(100*d/n):0,unit};
 }
@@ -899,6 +901,7 @@ function renderChecks(){
   const subHead=t=>{ const li=document.createElement('li'); li.className='ag'; const r=document.createElement('div'); r.className='row';
     const s=document.createElement('span'); s.textContent=t; s.style.fontWeight='600'; r.appendChild(s); li.appendChild(r); body.appendChild(li); };
   const extraRows=()=>{
+    if(v.lvl===1&&BLQ.length){ subHead(`Bloque ${v.b}`); for(const c of BLQ) chkRow(v.b,BZ,c.id,c.label,false); }
     if(v.lvl===1&&EDS.length){ const e=edOf(v.b); subHead(`Edificio ${e.replace(/^E/,'')}`); for(const c of EDS) chkRow(e,EZ,c.id,c.label,false); }
     if(v.lvl===0&&OBRA.length){ subHead('Toda la obra'); for(const c of OBRA) chkRow(OZ[0],OZ[1],c.id,c.label,false); }
   };
@@ -955,7 +958,7 @@ function renderChecks(){
     // los checks de edificio y de obra que se marcan en esta vista salen arriba (se marcan aquí); los totales, debajo
     const nExtra=body.children.length; extraRows();
     if(body.children.length>nExtra) subHead(v.lvl===0?'Avance de la obra':'Avance del bloque');
-    for(const c of CAPAS){ if(c.nivel==='obra'||(c.nivel==='edificio'&&v.lvl===1)) continue;
+    for(const c of CAPAS){ if(c.nivel==='obra'||((c.nivel==='edificio'||c.nivel==='bloque')&&v.lvl===1)) continue;
       const x=capaAgg(c.id,blocks); aggRow(`${c.label} (${x.unit})`,x.d,x.n,c.id===CAPA); }
   } else {
     const list=v.lvl===0?allZones():bZones(v.b), a=agg(list); pct=a.pct;

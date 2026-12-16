@@ -23,9 +23,9 @@ def main(carpeta: str) -> None:
 
     if cfg.get("capas"):
         # proyectos con capas (Estructura / Paneles / Strings): un único check «completado» por capa y cubierta;
-        # las capas de nivel "string", "edificio" u "obra" se marcan por string, por edificio o una vez, no por cubierta
+        # las capas de nivel "string", "edificio", "bloque" u "obra" se marcan por string, por edificio, por bloque o una vez, no por cubierta
         cfg["checklist"] = [{"id": c["id"], "label": c["label"], **({"porPanel": True} if c.get("porPanel") else {})}
-                            for c in cfg["capas"] if c.get("nivel") not in ("string", "edificio", "obra")]
+                            for c in cfg["capas"] if c.get("nivel") not in ("string", "edificio", "bloque", "obra")]
         cfg["checklistProvisional"] = False
     elif cfg.get("inst"):
         # varias instalaciones (p. ej. Electricidad / Telecomunicaciones) con selector: cada una con su checklist
